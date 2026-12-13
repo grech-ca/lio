@@ -9,13 +9,30 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as PrivateRouteImport } from './routes/_private'
+import { Route as PrivateIndexRouteImport } from './routes/_private.index'
+import { Route as PrivateOrdersOrderIdRouteImport } from './routes/_private.orders.$orderId'
+import { Route as PrivateRequestsNewRouteImport } from './routes/_private.requests.new'
 import { Route as ApiTrpcSplatRouteImport } from './routes/api/trpc/$'
 
-const IndexRoute = IndexRouteImport.update({
+const PrivateRoute = PrivateRouteImport.update({
+  id: '/_private',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivateIndexRoute = PrivateIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => PrivateRoute,
+} as any)
+const PrivateOrdersOrderIdRoute = PrivateOrdersOrderIdRouteImport.update({
+  id: '/orders/$orderId',
+  path: '/orders/$orderId',
+  getParentRoute: () => PrivateRoute,
+} as any)
+const PrivateRequestsNewRoute = PrivateRequestsNewRouteImport.update({
+  id: '/requests/new',
+  path: '/requests/new',
+  getParentRoute: () => PrivateRoute,
 } as any)
 const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
   id: '/api/trpc/$',
@@ -24,39 +41,73 @@ const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof PrivateIndexRoute
+  '/orders/$orderId': typeof PrivateOrdersOrderIdRoute
+  '/requests/new': typeof PrivateRequestsNewRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/': typeof PrivateIndexRoute
+  '/orders/$orderId': typeof PrivateOrdersOrderIdRoute
+  '/requests/new': typeof PrivateRequestsNewRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_private': typeof PrivateRouteWithChildren
+  '/_private/': typeof PrivateIndexRoute
+  '/_private/orders/$orderId': typeof PrivateOrdersOrderIdRoute
+  '/_private/requests/new': typeof PrivateRequestsNewRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/trpc/$'
+  fullPaths: '/' | '/orders/$orderId' | '/requests/new' | '/api/trpc/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/trpc/$'
-  id: '__root__' | '/' | '/api/trpc/$'
+  to: '/' | '/orders/$orderId' | '/requests/new' | '/api/trpc/$'
+  id:
+    | '__root__'
+    | '/_private'
+    | '/_private/'
+    | '/_private/orders/$orderId'
+    | '/_private/requests/new'
+    | '/api/trpc/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  PrivateRoute: typeof PrivateRouteWithChildren
   ApiTrpcSplatRoute: typeof ApiTrpcSplatRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_private': {
+      id: '/_private'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof PrivateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_private/': {
+      id: '/_private/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof PrivateIndexRouteImport
+      parentRoute: typeof PrivateRoute
+    }
+    '/_private/orders/$orderId': {
+      id: '/_private/orders/$orderId'
+      path: '/orders/$orderId'
+      fullPath: '/orders/$orderId'
+      preLoaderRoute: typeof PrivateOrdersOrderIdRouteImport
+      parentRoute: typeof PrivateRoute
+    }
+    '/_private/requests/new': {
+      id: '/_private/requests/new'
+      path: '/requests/new'
+      fullPath: '/requests/new'
+      preLoaderRoute: typeof PrivateRequestsNewRouteImport
+      parentRoute: typeof PrivateRoute
     }
     '/api/trpc/$': {
       id: '/api/trpc/$'
@@ -68,8 +119,23 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface PrivateRouteChildren {
+  PrivateIndexRoute: typeof PrivateIndexRoute
+  PrivateOrdersOrderIdRoute: typeof PrivateOrdersOrderIdRoute
+  PrivateRequestsNewRoute: typeof PrivateRequestsNewRoute
+}
+
+const PrivateRouteChildren: PrivateRouteChildren = {
+  PrivateIndexRoute: PrivateIndexRoute,
+  PrivateOrdersOrderIdRoute: PrivateOrdersOrderIdRoute,
+  PrivateRequestsNewRoute: PrivateRequestsNewRoute,
+}
+
+const PrivateRouteWithChildren =
+  PrivateRoute._addFileChildren(PrivateRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  PrivateRoute: PrivateRouteWithChildren,
   ApiTrpcSplatRoute: ApiTrpcSplatRoute,
 }
 export const routeTree = rootRouteImport

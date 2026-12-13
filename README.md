@@ -1,6 +1,6 @@
 # Lio
 
-Sign in with a provisioned username and password. **Check requests** counts
+Sign in with a provisioned username and password. The table lists
 your own requests as an employee and your organization's requests as a
 procurement manager. Access requires exactly one organization membership.
 Better Auth manages HTTP-only session cookies through tRPC. Public sign-up
@@ -115,7 +115,7 @@ rate and two decimal places for totals.
 PostgreSQL creates the initial Open event. Call `reviewRequest` to append an
 event with the expected previous status. The trigger updates the request
 atomically and enforces manager, organization and self-review checks.
-Open and In Progress can alternate. Both allow rejection with a reason.
+Open and In Progress can alternate. Both allow rejection with or without a reason.
 Only In Progress can close. Closed and Rejected are terminal.
 
 Run `npm test` for pricing and validation. On a disposable database migrated

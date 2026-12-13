@@ -41,8 +41,8 @@ export function SignIn({ onSignIn }: Props) {
           required maxLength={128} />
       </label>
       {error && <p className="mt-3" role="alert">{error}</p>}
-      <Button type="submit" className="mt-8 w-full" size="large" disabled={pending}>
-        {pending ? 'Signing in…' : 'Sign in'}
+      <Button type="submit" className="mt-8 w-full" size="large" pending={pending} loadingLabel="Signing in…">
+        Sign in
       </Button>
     </form>
   )

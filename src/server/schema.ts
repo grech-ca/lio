@@ -152,5 +152,4 @@ export const requestHistory = pgTable('request_history', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
 }, t => [
   index('request_events').on(t.requestId, t.createdAt),
-  check('rejection_reason', sql`${t.newStatus} <> 'rejected' or coalesce(${t.comment}, '') ~ '[^[:space:]]'`),
 ])

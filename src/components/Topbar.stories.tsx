@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect } from 'storybook/test'
 import { Topbar } from './Topbar'
 
 const meta = {
@@ -10,7 +11,11 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-export const Default: Story = {}
+export const Default: Story = {
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('link', { name: /home/i })).toHaveAttribute('href', '/')
+  },
+}
 export const LongName: Story = {
   args: { name: 'Valentina García Fernández-Schneider', role: 'procurement_manager' },
 }

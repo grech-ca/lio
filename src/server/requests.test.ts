@@ -21,7 +21,7 @@ test('seeded PostgreSQL submission and review lifecycle', async t => {
       { description: 'A', unitPrice: 150, quantity: 10, unit: 'licenses' },
       { description: 'B', unitPrice: 120, quantity: 5, unit: 'licenses' },
     ],
-    discount: { type: 'fixed', value: 100 }, taxRate: 19,
+    discount: { type: 'fixed' as const, value: 100 }, taxRate: 19,
   }
   const initialCount = await db.$count(requests)
   const ownCount = (id: string) => db.$count(requests, eq(requests.requesterId, id))
@@ -31,7 +31,7 @@ test('seeded PostgreSQL submission and review lifecycle', async t => {
   assert.equal(request.totalCost, '2380.00')
   assert.deepEqual(request.orderLines, form.orderLines)
   const requestId = request.id
-  const start = { requestId, previousStatus: 'open', newStatus: 'in_progress' }
+  const start = { requestId, previousStatus: 'open', newStatus: 'in_progress' } as const
   await assert.rejects(reviewRequest(manager1, start))
   await assert.rejects(reviewRequest(employee1, start))
   const attempts = await Promise.allSettled([reviewRequest(manager2, start), reviewRequest(manager2, start)])
@@ -48,12 +48,11 @@ test('seeded PostgreSQL submission and review lifecycle', async t => {
   await assert.rejects(db.delete(requestHistory).where(eq(requestHistory.requestId, requestId)).execute())
   const other = await submitRequest(employee1, form)
   const reject = { requestId: other.id, previousStatus: 'open', newStatus: 'rejected' }
-  await assert.rejects(reviewRequest(manager1, { ...reject, comment: '  ' }))
   await reviewRequest(manager1, { ...reject, comment: 'Over budget' })
   await assert.rejects(reviewRequest(manager2, { requestId: other.id, previousStatus: 'rejected', newStatus: 'open' }))
   assert.equal((await db.select().from(requests).where(eq(requests.id, other.id)))[0].status, 'rejected')
 
-  await t.test('session cookies scope counts and cannot be reused after sign-out', async () => {
+  await t.test('session cookies scope request lists and cannot be reused after sign-out', async () => {
     const password = process.env.LIO_DEMO_PASSWORD
     assert.ok(password)
     const caller = async (cookie = '', resHeaders = new Headers()) => {
@@ -61,7 +60,10 @@ test('seeded PostgreSQL submission and review lifecycle', async t => {
       return appRouter.createCaller(await createContext({ req, resHeaders }))
     }
     const guest = await caller()
-    await assert.rejects(guest.requestCount(), { code: 'UNAUTHORIZED' })
+    await assert.rejects(guest.submitRequest(form), { code: 'UNAUTHORIZED' })
+    await assert.rejects(guest.requestDetails(other.id), { code: 'UNAUTHORIZED' })
+    await assert.rejects(guest.requestStatuses([other.id]), { code: 'UNAUTHORIZED' })
+    await assert.rejects(guest.listRequests(), { code: 'UNAUTHORIZED' })
     await assert.rejects(guest.signIn({ username: 'employee1', password: 'wrong-' + password }), { code: 'UNAUTHORIZED' })
     for (const [username, role, count] of [
       ['employee1', 'employee', firstCount + 1],
@@ -75,7 +77,47 @@ test('seeded PostgreSQL submission and review lifecycle', async t => {
       const cookie = token.split(';')[0]
       const signedIn = await caller(cookie)
       assert.equal((await signedIn.session())?.role, role)
-      assert.equal(await signedIn.requestCount(), count)
+      const rows = await signedIn.listRequests()
+      assert.equal(rows.length, count)
+      assert.equal(rows.some(row => row.id === requestId), role === 'procurement_manager')
+      assert.equal(rows.find(row => row.id === other.id)?.status, username === 'employee2' ? undefined : 'rejected')
+      const statuses = await signedIn.requestStatuses([other.id, requestId])
+      assert.equal(statuses.length, username === 'employee2' ? 0 : username === 'employee1' ? 1 : 2)
+      if (username === 'employee2') {
+        await assert.rejects(signedIn.requestDetails(other.id), { code: 'NOT_FOUND' })
+      } else {
+        const detail = await signedIn.requestDetails(other.id)
+        assert.equal(detail.reviewer, 'Sam Wolf')
+        assert.equal(detail.canReview, false)
+        assert.equal(detail.original, '2499.00')
+        assert.equal(detail.total, '2380.00')
+      }
+      if (role === 'employee') await assert.rejects(signedIn.changeStatus(start), { code: 'FORBIDDEN' })
+      if (username === 'manager2') {
+        assert.equal((await signedIn.requestOptions()).groups.length, 50)
+        const forged = { ...form, requesterId: employee1 }
+        await assert.rejects(signedIn.submitRequest(forged), { code: 'BAD_REQUEST' })
+        await assert.rejects(signedIn.submitRequest({ ...form, commodityGroupId: 9999 }), { code: 'BAD_REQUEST' })
+        const saved = await signedIn.submitRequest(form)
+        const [row] = await db.select().from(requests).where(eq(requests.id, saved.id))
+        assert.equal(row.requesterId, manager2)
+        assert.equal(row.totalCost, '2380.00')
+        assert.equal(row.status, 'open')
+        assert.equal((await signedIn.requestDetails(saved.id)).canReview, false)
+        await assert.rejects(signedIn.changeStatus({ ...start, requestId: saved.id }), { code: 'FORBIDDEN' })
+        const fresh = await submitRequest(employee1, form)
+        const change = { ...start, requestId: fresh.id } as const
+        const details = () => signedIn.requestDetails(fresh.id)
+        assert.equal((await details()).canReview, true)
+        await signedIn.changeStatus(change)
+        assert.equal((await details()).reviewer, 'Robin Klein')
+        await assert.rejects(signedIn.changeStatus(change), { code: 'CONFLICT' })
+        await signedIn.changeStatus({ ...change, previousStatus: 'in_progress', newStatus: 'open' })
+        assert.equal((await details()).reviewer, null)
+        await signedIn.changeStatus({ ...change, newStatus: 'rejected' })
+        assert.equal((await details()).reviewer, 'Robin Klein')
+        assert.equal((await details()).canReview, false)
+      }
       await signedIn.signOut()
       assert.equal(await (await caller(cookie)).session(), null)
     }

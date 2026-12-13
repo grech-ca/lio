@@ -25,7 +25,7 @@ Build Challenge 1 in checklist order. The first demo is a manual request moving 
 - [ ] Define typed tRPC procedures for submission, personal list, procurement queue, request detail with history, and status changes.
 - [ ] Validate required fields, VAT ID format, known commodity group, at least one line, positive quantities and valid prices. Recalculate each line and the grand total on the server. Return field-specific errors.
 - [ ] Save the request, lines and initial Open event in a single transaction. Prevent duplicate requests on retries.
-- [ ] Expose Open ↔ In Progress → Closed and allow rejection from either active state with a reason. Check the expected current status and append the event in the same transaction as the update. Reject stale writes and preserve all previous events.
+- [ ] Expose Open ↔ In Progress → Closed and allow rejection from either active state with an optional reason. Check the expected current status and append the event in the same transaction as the update. Reject stale writes and preserve all previous events.
 - [ ] Test rollback, invalid totals, duplicate submissions and simultaneous manager updates. Use a known group ID in API tests until classification is ready.
 
 **Checkpoint** — Submit two lines worth €1,500 and €600. Confirm €2,100 persists after restart, the other employee cannot read it, and the submitting employee can see all three events after procurement closes it.
