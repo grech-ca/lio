@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { ExpandingRow } from './ExpandingRow'
 import { useExpansion } from './useExpansion'
 import { StatusChip } from './StatusChip'
+import type { Discount } from '../pricing'
 import type { Status } from '../requestStatus'
 import type { trpc } from '../trpc'
 import CheckIcon from '../icons/check.svg?react'
@@ -70,6 +71,10 @@ export function RequestDetails({ request, onChangeStatus }: Props) {
     dateStyle: 'medium', timeStyle: 'short', timeZone: hydrated ? undefined : 'UTC',
   })
   const { status } = request
+
+  function formatDiscount(discount: Discount) {
+    return discount.type === 'percentage' ? number.format(discount.value) + '%' : money.format(discount.value)
+  }
 
   function price(total: string, original?: string) {
     return (
@@ -182,7 +187,8 @@ export function RequestDetails({ request, onChangeStatus }: Props) {
         <dl className="grid gap-6 sm:grid-cols-2 [&_dt]:mb-1 [&_dt]:text-muted">
           <div><dt>Supplier</dt><dd>{request.vendorName}</dd></div>
           <div><dt>Supplier VAT ID</dt><dd>{request.vendorVatId}</dd></div>
-          <div className="sm:col-span-2"><dt>Commodity group</dt><dd>{request.group}</dd></div>
+          <div><dt>Commodity group</dt><dd>{request.group}</dd></div>
+          <div><dt>Category</dt><dd>{request.category}</dd></div>
         </dl>
         <section>
           <h2 className="mb-5 text-2xl font-semibold tracking-tight">Order items</h2>
@@ -192,12 +198,16 @@ export function RequestDetails({ request, onChangeStatus }: Props) {
                 <div className="min-w-0 flex-auto basis-48">
                   <p className="font-medium">{item.description}</p>
                   <p className="mt-1 text-muted tabular-nums">{number.format(item.quantity)} {item.unit} × {unitPrice.format(item.unitPrice)}</p>
+                  {item.discount && <p className="mt-1 tabular-nums">Item discount {formatDiscount(item.discount)}</p>}
                 </div>
                 <div className="ml-auto">{price(item.total, item.original)}</div>
               </li>
             ))}
           </ul>
           <dl className="mt-6 space-y-3 [&>div]:flex [&>div]:justify-between [&>div]:gap-4">
+            {request.discount && (
+              <div><dt>Order discount</dt><dd className="text-right tabular-nums">{formatDiscount(request.discount)}</dd></div>
+            )}
             <div><dt>Subtotal</dt><dd>{price(request.subtotal)}</dd></div>
             <div><dt>Tax ({number.format(request.taxRate)}%{request.pricesIncludeTax ? ', included' : ''})</dt><dd>{price(request.tax)}</dd></div>
             <div className="pt-3 text-xl font-semibold"><dt className="shrink-0">Total cost</dt><dd>{price(request.total, request.original)}</dd></div>

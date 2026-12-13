@@ -14,6 +14,14 @@ export const discountSchema = z.discriminatedUnion('type', [
 ])
 export type Discount = z.infer<typeof discountSchema>
 
+export function parseDiscount(text: string): Discount {
+  const match = /^([0-9]+(?:[.,][0-9]{1,2})?)\s*(%)?$/.exec(text.trim())
+  return {
+    type: match?.[2] ? 'percentage' : 'fixed',
+    value: match ? Number(match[1].replace(',', '.')) : NaN,
+  }
+}
+
 function discounted(base: Decimal, discount?: Discount) {
   if (!discount) return base
   return discount.type === 'fixed'

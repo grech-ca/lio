@@ -5,6 +5,7 @@ import { labels, type Status } from '../requestStatus'
 const chip = cva('inline-flex justify-center overflow-hidden rounded-full align-middle font-medium whitespace-nowrap motion-safe:transition-[width,background-color,color] motion-safe:duration-300 motion-safe:ease-request', {
   variants: {
     status: {
+      draft: 'bg-surface text-ink',
       open: 'bg-muted text-white',
       in_progress: 'bg-amber-400 text-ink',
       closed: 'bg-green-700 text-white',

@@ -1,8 +1,9 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { browserQueries, listQuery, useStatusPoll } from '../requestQueries'
 import { createFileRoute } from '@tanstack/react-router'
 import { createIsomorphicFn } from '@tanstack/react-start'
+import { trpc } from '../trpc'
 import { Button } from '../components/Button'
 import { RequestsTable } from '../components/RequestsTable'
 import { routeCaller } from '../server/routeCaller'
@@ -27,6 +28,10 @@ function Home() {
   const initial = Route.useLoaderData()
   const client = useQueryClient()
   const { data: requests } = useQuery({ ...listQuery, initialData: initial ?? undefined, enabled: !!initial })
+  const create = useMutation({
+    mutationFn: () => trpc.createDraft.mutate(),
+    onSuccess: ({ id }) => window.location.assign('/requests/new?draft=' + id),
+  })
   const [visible, setVisible] = useState<string[]>([])
   const updates = useStatusPoll(visible)
   useEffect(() => {
@@ -44,7 +49,7 @@ function Home() {
         <h1 className="text-3xl font-semibold tracking-[-0.04em] sm:text-5xl">Requests</h1>
         {session?.role && (
           <Button className="gap-1.5 px-3 sm:px-4"
-            onClick={() => window.location.assign('/requests/new')}>
+            disabled={create.isPending || create.isSuccess} onClick={() => create.mutate()}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M10 3v14M3 10h14" />
             </svg>
@@ -52,6 +57,7 @@ function Home() {
           </Button>
         )}
       </div>
+      {create.isError && <p role="alert">Could not create a draft. Check your connection and try again.</p>}
       {!session?.role ? (
         <p>Contact your administrator to check your membership.</p>
       ) : requests ? (

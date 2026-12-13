@@ -1,15 +1,18 @@
+import { draftSchema } from '../draft'
+import { getDraft, latestJob, ownedDraft, uploadOffer } from './drafts'
+import { reviewedText, intakeEnabled, pdfInput, suggestGroup } from './intake'
 import { initTRPC, TRPCError } from '@trpc/server'
 import type { FetchCreateContextFnOptions } from '@trpc/server/adapters/fetch'
 import { APIError } from 'better-auth/api'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne, or } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { calculatePricing, previewLineTotal, requestSchema } from '../pricing'
 import { transitions } from '../requestStatus'
-import { eventSchema, reviewRequest, submitRequest } from './requests'
+import { createDraft, eventSchema, reviewRequest, submitRequest } from './requests'
 import { auth } from './auth'
 import { db } from './db'
-import { commodityGroups, memberships, requestHistory, requests, users } from './schema'
+import { commodityCategories, commodityGroups, memberships, requestHistory, requests, users } from './schema'
 
 export async function createContext({ req, resHeaders }: Pick<FetchCreateContextFnOptions, 'req' | 'resHeaders'>) {
   resHeaders.set('Cache-Control', 'no-store')
@@ -39,7 +42,7 @@ type Member = typeof memberships.$inferSelect
 function visibleRequests(member: Member) {
   return and(
     eq(requests.organizationId, member.organizationId),
-    member.role === 'employee' ? eq(requests.requesterId, member.id) : undefined,
+    or(eq(requests.requesterId, member.id), member.role === 'procurement_manager' ? ne(requests.status, 'draft') : undefined),
   )
 }
 
@@ -47,10 +50,11 @@ async function requestDetails(member: Member, id: string) {
   const reviewer = alias(users, 'reviewer')
   const actor = alias(memberships, 'actor')
   const [row] = await db.select({
-    request: requests, group: commodityGroups.name, requester: users.fullName,
+    request: requests, group: commodityGroups.name, category: commodityCategories.name, requester: users.fullName,
     reviewer: reviewer.fullName, comment: requestHistory.comment,
   }).from(requests)
     .innerJoin(commodityGroups, eq(commodityGroups.id, requests.commodityGroupId))
+    .innerJoin(commodityCategories, eq(commodityCategories.id, commodityGroups.categoryId))
     .innerJoin(memberships, eq(memberships.id, requests.requesterId))
     .innerJoin(users, eq(users.id, memberships.userId))
     // The trigger stamps the request with the exact time of its status event.
@@ -59,18 +63,18 @@ async function requestDetails(member: Member, id: string) {
     .leftJoin(actor, eq(actor.id, requestHistory.actorId))
     .leftJoin(reviewer, eq(reviewer.id, actor.userId))
     .where(and(visibleRequests(member), eq(requests.id, id)))
-  if (!row) throw new TRPCError({ code: 'NOT_FOUND' })
+  if (!row || row.request.status === 'draft') throw new TRPCError({ code: 'NOT_FOUND' })
   const r = row.request
   const prices = { orderLines: r.orderLines, taxRate: Number(r.taxRate), pricesIncludeTax: r.pricesIncludeTax, currency: r.currency }
   const amounts = calculatePricing({ ...prices, discount: r.discount ?? undefined })
   return {
-    id, title: r.title, vendorName: r.vendorName, vendorVatId: r.vendorVatId, group: row.group,
+    id, title: r.title, vendorName: r.vendorName, vendorVatId: r.vendorVatId, group: row.group, category: row.category,
     notes: r.notes, currency: r.currency, taxRate: prices.taxRate, pricesIncludeTax: r.pricesIncludeTax,
     items: r.orderLines.map((line, i) => ({
       ...line, total: amounts.lineTotals[i],
       original: line.discount ? previewLineTotal({ ...line, discount: undefined }) : undefined,
     })),
-    subtotal: amounts.subtotal, tax: amounts.tax, total: amounts.totalCost,
+    discount: r.discount, subtotal: amounts.subtotal, tax: amounts.tax, total: amounts.totalCost,
     original: r.discount ? calculatePricing(prices).totalCost : undefined,
     requester: row.requester, status: r.status, updatedAt: r.updatedAt.toISOString(),
     reviewer: r.status === 'open' ? null : row.reviewer,
@@ -106,16 +110,37 @@ export const appRouter = t.router({
     role: ctx.members.length === 1 ? ctx.members[0].role : null,
   } : null),
   requestOptions: memberProcedure.query(async () => {
-    const groups = await db.select({ id: commodityGroups.id, name: commodityGroups.name })
-      .from(commodityGroups).orderBy(commodityGroups.name)
-    return { groups, currencies: Intl.supportedValuesOf('currency') }
+    const groups = await db.select({ id: commodityGroups.id, name: commodityGroups.name, category: commodityCategories.name })
+      .from(commodityGroups)
+      .innerJoin(commodityCategories, eq(commodityCategories.id, commodityGroups.categoryId))
+      .orderBy(commodityCategories.name, commodityGroups.name)
+    return { intakeEnabled: intakeEnabled(), groups, currencies: Intl.supportedValuesOf('currency') }
   }),
-  submitRequest: memberProcedure.input(requestSchema).mutation(async ({ ctx, input }) => {
-    const group = await db.$count(commodityGroups, eq(commodityGroups.id, input.commodityGroupId))
+  createDraft: memberProcedure.mutation(({ ctx }) => createDraft(ctx.member)),
+  draft: memberProcedure.input(z.uuid()).query(({ ctx, input }) => getDraft(ctx.member.id, input)),
+  saveDraft: memberProcedure.input(z.object({
+    id: z.uuid(), revision: z.int().nonnegative(), data: draftSchema,
+  })).mutation(async ({ ctx, input }) => {
+    const [saved] = await db.update(requests).set({
+      draftData: input.data, title: input.data.values.title, revision: input.revision + 1, updatedAt: new Date(),
+    })
+      .where(and(ownedDraft(ctx.member.id, input.id), eq(requests.revision, input.revision)))
+      .returning({ revision: requests.revision })
+    if (!saved) throw new TRPCError({ code: 'CONFLICT' })
+    return saved
+  }),
+  uploadOffer: memberProcedure.input(z.object({ id: z.uuid(), filename: z.string().min(1).max(255), pdf: pdfInput }))
+    .mutation(({ ctx, input }) => uploadOffer(ctx.member.id, input)),
+  offerJob: memberProcedure.input(z.uuid()).query(({ ctx, input }) => latestJob(ctx.member.id, input)),
+  submitRequest: memberProcedure.input(z.object({
+    id: z.uuid(), revision: z.int().nonnegative(), request: requestSchema,
+  })).mutation(async ({ ctx, input }) => {
+    const group = await db.$count(commodityGroups, eq(commodityGroups.id, input.request.commodityGroupId))
     if (!group) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Select an available commodity group.' })
-    const { id } = await submitRequest(ctx.member.id, input)
+    const { id } = await submitRequest(ctx.member, input, input.request)
     return { id }
   }),
+  suggestGroup: memberProcedure.input(reviewedText).mutation(({ input }) => suggestGroup(input)),
   requestStatuses: memberProcedure.input(z.array(z.uuid()).min(1).max(20)).query(({ ctx, input }) =>
     db.select({ id: requests.id, status: requests.status, updatedAt: requests.updatedAt }).from(requests)
       .where(and(visibleRequests(ctx.member), inArray(requests.id, input)))),

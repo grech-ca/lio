@@ -1,123 +1,103 @@
-# Lio
+# Grechka’s Case Study
 
-Sign in with a provisioned username and password. The table lists
-your own requests as an employee and your organization's requests as a
-procurement manager. Access requires exactly one organization membership.
-Better Auth manages HTTP-only session cookies through tRPC. Public sign-up
-is disabled. Existing usernames and scrypt passwords survive the migration.
-The internal `@lio.invalid` addresses are placeholders for username-only users.
-Drizzle connects to PostgreSQL on the server. The first migration enables
-pgvector and creates the requests table. No embedding service is required.
+Lio is a procurement app. Employees create purchase requests manually or from a vendor PDF. Procurement managers review submitted requests and track status changes.
 
-## Run the whole app in Docker
+## Quick start with Docker
 
-With Docker Desktop or Docker Engine and Compose installed, run
+Install Docker with Compose and start Docker. Run the following commands in the repository root. This option includes Node.js and PostgreSQL.
 
-```sh
-export LIO_DEMO_PASSWORD="$(openssl rand -hex 16)"
-docker compose up --build -d --wait
-```
+1. Copy the example configuration once. Keep your existing `.env` if you have one.
 
-Open [Lio](http://localhost:3001). The app waits for PostgreSQL, applies
-pending migrations and starts the Vite development server. Compose checks
-the session endpoint before reporting the app as healthy. On first startup
-use `employee1` or `manager1` and the generated `LIO_DEMO_PASSWORD`. Save
-the password for later runs. Seeding never resets an existing password.
-Set `BETTER_AUTH_SECRET` to keep sessions across container restarts.
+   ```sh
+   cp -n .env.example .env
+   ```
 
-Only the app port is published, on loopback. Set `LIO_PORT` to change it.
-No host Node.js installation or .env file is required. Compose uses
-`POSTGRES_PASSWORD` if set, otherwise it uses `lio_local` for local development.
-Choose the password before first startup. The container connects to the
-private database at `db:5432` and ignores the host's `DATABASE_URL`.
+2. Open `.env` and set these values before the first start.
 
-Repeat the startup command after code changes to rebuild the image.
-Use `docker compose logs -f app` to follow the server logs.
-Run `docker compose down` to stop the stack and keep its database volume.
-Adding `--volumes` permanently deletes the stack's data.
+   | Variable | Value |
+   | --- | --- |
+   | `LIO_DEMO_PASSWORD` | Choose a local password for the four demo accounts. |
+   | `BETTER_AUTH_SECRET` | Generate a separate secret with `openssl rand -hex 32`. Keep it stable across restarts. |
+   | `OPENAI_API_KEY` | Optional. Leave blank for manual entry, or add a key for PDF intake and group suggestions. |
 
-## Run Node.js on the host
+   Keep the other sample values for local development. Keep `.env` private.
 
-This workflow uses the original `lio` Compose project and database volume.
-The isolated `lio-stack` project keeps its own data, so both can run together.
+3. Start the app and wait for the health check.
 
-Use Node.js 24 or later and start Docker with Compose. On a fresh checkout run
+   ```sh
+   docker compose up --build -d --wait
+   ```
+
+   Compose starts PostgreSQL, applies migrations and seeds demo accounts and 50 commodity groups when a demo password is set.
+
+4. Open [Lio on port 3001](http://localhost:3001) and sign in with the password you chose.
+
+   | Role | Usernames | Access |
+   | --- | --- | --- |
+   | Employee | `employee1`, `employee2` | Create requests and see their own requests. |
+   | Procurement manager | `manager1`, `manager2` | Review the organization's submitted requests, except their own. |
+
+### Try a request
+
+1. Sign in as `employee1` and select **Create request**. Lio immediately saves a private draft. Edits autosave after one second of inactivity. Wait for **Draft saved** before closing the tab.
+2. Enter supplier details and add an item. Choose a commodity group manually or use **Suggest group** after entering an item description. For a discount, enter a percentage such as `10%` or a fixed amount such as `25.00`.
+3. Select **Submit a request**. Only the author can submit. The same request moves from Draft to Open.
+4. Sign in as `manager1` in a private window. Open the request, check its items, discounts and tax, then select **Start review**. Approve or reject the request. PostgreSQL records each status change.
+
+### Restart and troubleshoot
+
+| Task | Command or action |
+| --- | --- |
+| Apply code or configuration changes | `docker compose up --build -d --wait` |
+| Inspect startup failures | `docker compose logs --tail=100 app db` |
+| Stop and keep your database | `docker compose down` |
+| Port 3001 is busy | Set `LIO_PORT=3010` in `.env`, restart and open [port 3010](http://localhost:3010). |
+| Can't sign in | Use the original demo password. Seeding creates missing accounts and preserves existing passwords. If the password was blank at first start, set it and restart. |
+
+## Optional AI intake
+
+With `OPENAI_API_KEY` configured, drop a PDF onto the request form. Analysis starts immediately. Use only documents approved for processing by OpenAI.
+
+- **Supported files** are PDFs with selectable text, up to 5 MB, 10 pages and 50,000 extracted characters. For German offers missing a VAT ID, local OCR checks the first-page letterhead footer and keeps only a labeled German VAT ID. Fully scanned offers still require manual entry.
+- **Data handling.** The server masks likely emails and phone numbers, then sends a rebuilt text-only PDF and the buyer organization name through LangChain to OpenAI (`gpt-4.1-mini`). Images and original metadata are excluded. Other personal data may remain. Formatting and unsupported characters can change.
+- **Review.** An empty draft fills automatically. On a populated draft, **Apply** replaces the details and preserves notes. **Dismiss** keeps existing entries. Check the supplier, group, items, fees and tax before submitting. The employee's account determines the department.
+- **Recovery.** Once analysis starts, you can reopen the draft later. The server stores jobs in `ai_requests`, reclaims interrupted jobs after two minutes and clears masked text on completion or failure. The filename, status and result remain. Upload again after a failure.
+- **Without a PDF**, **Suggest group** sends masked item descriptions and the group list. An unclear result leaves the selection unchanged.
+
+The server rounds each discounted line to cents, sums the lines, applies the order discount, then adds or extracts tax. The form supports one tax rate. A difference from the quoted total triggers a warning.
+
+## Develop with Node.js on the host
+
+Use Node.js 24 or later, npm and Docker Compose. Complete steps 1 and 2 of the quick start, then run the following commands instead of starting the full stack.
 
 ```sh
 npm ci
-cp -n .env.example .env
-# On first setup, fill the empty values in .env with separate random strings
-# for BETTER_AUTH_SECRET and LIO_DEMO_PASSWORD (openssl rand -hex 32).
 npm run db:up
 npm run db:migrate
 npm run db:seed
 npm run dev
 ```
 
-Open [Lio](http://localhost:3000). The database listens on 127.0.0.1:5433.
-`npm run db:down` stops the local stack and preserves the data volume.
-Use `npm run db:up` to restart it. The example credentials are for local
-development only. Keep the password in both entries consistent before first startup.
+Open [Lio on port 3000](http://localhost:3000). PostgreSQL listens on `127.0.0.1:5433`. This workflow uses a separate database volume from the full Docker stack. Keep the password in `DATABASE_URL` consistent with `POSTGRES_PASSWORD`. Stop the dev server with Ctrl+C and the database with `npm run db:down`.
 
-If Docker Desktop on macOS cannot find docker-credential-desktop, run
-`export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"`
-before starting the database.
+### Checks
 
-## Production
+Run these commands from the repository root after `npm ci`.
 
-Set `BETTER_AUTH_URL` to the public HTTPS origin and supply a stable, private
-`BETTER_AUTH_SECRET` generated with `openssl rand -hex 32`. Leave
-`LIO_DEMO_PASSWORD` unset. Apply rate limits to sign-in at the reverse proxy
-because tRPC calls Better Auth server methods directly.
+```sh
+npm test
+npm run lint
+npm run typecheck
+npm run build
+npm run build-storybook
+```
 
-Provision PostgreSQL with pgvector available and configure backups and recovery.
-Set `DATABASE_URL` in the server environment with a restricted application role
-and verified TLS. Supply `MIGRATION_DATABASE_URL` only to the release job
-if migrations require a separate role. Have the administrator enable the
-vector extension first if the migration role lacks permission.
-Run `npm run db:migrate` once per release before starting application instances.
+The unit tests run offline. Start [Storybook](http://localhost:6006) with `npm run storybook` to try UI states without a database.
 
-## Development
+Run `LIO_TEST_DB=1 npm run test:db` only with `DATABASE_URL` pointing to a **disposable** migrated database seeded with the four demo accounts. Use the same `LIO_DEMO_PASSWORD` as the seed. The tests write requests and history.
 
-Edit `src/server/schema.ts`, run `npm run db:generate`, review the SQL under
-`drizzle/postgres`, then run `npm run db:migrate`. The archived migrations in
-`drizzle/sqlite` are inactive. Existing SQLite rows are not imported automatically.
+### Schema changes and deployment
 
-Run `npm run storybook` separately to [review the button](http://localhost:6006/?path=/story/controls-button--primary).
-Storybook uses the same CSS as the app and runs independently of the database.
+Edit `src/server/schema.ts`, run `npm run db:generate`, review the SQL under `drizzle/postgres`, then run `npm run db:migrate`. The SQLite migrations are archived. The first PostgreSQL migration requires pgvector.
 
-Keep the generated route tree in version control. Start regenerates it during development and builds.
-Run `npm run lint` to check the project with Oxlint. Pull requests check changed JavaScript and TypeScript files, or the whole project when `.oxlintrc.json` changes.
-Run `npm run typecheck`, `npm run build`, and `npm run build-storybook` before handoff.
-See [DESIGN.md](DESIGN.md) and [AGENTS.md](AGENTS.md) for project instructions.
-
-The npm overrides select patched esbuild and glob versions for Drizzle Kit and Storybook tooling.
-Recheck them when updating those packages.
-
-## Procurement data
-
-Run `npm run db:migrate` followed by `npm run db:seed` on the host. The upgrade
-preserves any title-only rows in `legacy.requests` with their original IDs. They
-are excluded from the active queue because they have no owner or pricing.
-
-The seed inserts seven categories and 50 commodity groups. For local demo data,
-set `LIO_DEMO_PASSWORD` in the ignored .env file before seeding. This creates
-employee1, employee2, manager1 and manager2 with separate salted scrypt hashes
-of that password. Rerunning the seed preserves existing credentials.
-
-Server code calls `submitRequest` with an authenticated membership ID and form
-data. Prices use decimal arithmetic. Apply line discounts once per line, round
-each line half up to cents, sum, apply the order discount and round again.
-Extract included tax or add exclusive tax, rounding tax half up to cents.
-The quoted amount is for comparison only. The model assumes a single tax
-rate and two decimal places for totals.
-
-PostgreSQL creates the initial Open event. Call `reviewRequest` to append an
-event with the expected previous status. The trigger updates the request
-atomically and enforces manager, organization and self-review checks.
-Open and In Progress can alternate. Both allow rejection with or without a reason.
-Only In Progress can close. Closed and Rejected are terminal.
-
-Run `npm test` for pricing and validation. On a disposable database migrated
-and seeded with demo accounts, run `LIO_TEST_DB=1 npm run test:db`. This test
-inserts permanent example requests and history.
+The Compose app runs a development server. For deployment, use a stable private `BETTER_AUTH_SECRET`, the public HTTPS origin as `BETTER_AUTH_URL`, and a restricted PostgreSQL role with TLS and backups. Leave `LIO_DEMO_PASSWORD` unset. Apply sign-in rate limits at the reverse proxy. Run migrations once per release with `MIGRATION_DATABASE_URL` if a separate migration role is required.

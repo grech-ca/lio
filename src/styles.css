@@ -154,7 +154,7 @@
 
     &:focus-within > :is(span, label) { @apply text-ink; }
 
-    &:has(:user-invalid, [aria-invalid="true"]) {
+    &:has([aria-invalid="true"]) {
       & > :is(span, label) { @apply text-red-700; }
       & > input, & .select-control { @apply border-red-700! ring-red-700!; }
     }
@@ -162,5 +162,25 @@
     @media (prefers-reduced-motion: no-preference) {
       & > :is(span, label) { transition: transform 160ms var(--ease-request); }
     }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .offer-shimmer {
+    background: linear-gradient(105deg, var(--color-ink) 35%, var(--color-violet-600) 50%, var(--color-ink) 65%) 100% 0 / 250% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: offer-shimmer 2s linear infinite;
+  }
+}
+
+@keyframes offer-shimmer {
+  to { background-position: 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .offer-change {
+    --enter-offset: 3px;
+    animation: request-enter 200ms var(--ease-request) backwards;
   }
 }

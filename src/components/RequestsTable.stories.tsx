@@ -69,3 +69,11 @@ export const ExactDates: Story = {
     }
   },
 }
+
+export const Draft: Story = {
+  args: { requests: [{ ...requests[0], status: 'draft', title: '', totalCost: null }, requests[1]] },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Untitled request')).toBeInTheDocument()
+    await expect(canvas.getByRole('link', { name: /Edit draft/ })).toHaveAttribute('href', '/requests/new?draft=' + requests[0].id)
+  },
+}

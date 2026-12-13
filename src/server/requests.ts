@@ -1,25 +1,43 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
+import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { calculatePricing, requestSchema } from '../pricing'
 import { db } from './db'
 import { memberships, requestHistory, requests, requestStatus } from './schema'
 
-// The caller supplies the authenticated membership separately from the form.
-export async function submitRequest(memberId: string, input: unknown) {
+type Member = typeof memberships.$inferSelect
+
+export async function createDraft(member: Member) {
+  const [draft] = await db.insert(requests).values({
+    organizationId: member.organizationId, departmentId: member.departmentId, requesterId: member.id,
+    title: '', vendorName: '', vendorVatId: '', orderLines: [], taxRate: '0',
+  }).returning({ id: requests.id })
+  return draft
+}
+
+export async function submitRequest(member: Member, draft: { id: string; revision: number }, input: unknown) {
   const { title, vendorName, vendorVatId, commodityGroupId, notes, ...pricing } = requestSchema.parse(input)
   const { totalCost } = calculatePricing(pricing)
-  const [member] = await db.select().from(memberships).where(eq(memberships.id, memberId))
-  if (!member) throw new Error('Membership required')
-  const [request] = await db.insert(requests).values({
-    title, vendorName, vendorVatId, commodityGroupId, notes, ...pricing,
-    organizationId: member.organizationId,
-    departmentId: member.departmentId,
-    requesterId: member.id,
-    taxRate: pricing.taxRate.toFixed(2),
-    quotedTotal: pricing.quotedTotal?.toFixed(2),
-    totalCost,
-  }).returning()
-  return request
+  return db.transaction(async tx => {
+    const [row] = await tx.select().from(requests)
+      .where(and(eq(requests.id, draft.id), eq(requests.requesterId, member.id))).for('update')
+    if (!row) throw new TRPCError({ code: 'NOT_FOUND' })
+    if (row.status !== 'draft') return row
+    if (row.revision !== draft.revision) throw new TRPCError({ code: 'CONFLICT' })
+    await tx.update(requests).set({
+      title, vendorName, vendorVatId, commodityGroupId, notes, ...pricing, draftData: null,
+      departmentId: member.departmentId,
+      taxRate: pricing.taxRate.toFixed(2),
+      quotedTotal: pricing.quotedTotal?.toFixed(2),
+      totalCost,
+    }).where(eq(requests.id, row.id))
+    // The trigger checks authorship and opens this same request atomically.
+    await tx.insert(requestHistory).values({
+      requestId: row.id, actorId: member.id, previousStatus: 'draft', newStatus: 'open',
+    })
+    const [saved] = await tx.select().from(requests).where(eq(requests.id, row.id))
+    return saved
+  })
 }
 
 const status = z.enum(requestStatus.enumValues)

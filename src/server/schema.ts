@@ -11,7 +11,7 @@ const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull(
 const organizationId = () => uuid('organization_id').notNull().references(() => organizations.id)
 
 export const membershipRole = pgEnum('membership_role', ['employee', 'procurement_manager'])
-export const requestStatus = pgEnum('request_status', ['open', 'in_progress', 'closed', 'rejected'])
+export const requestStatus = pgEnum('request_status', ['draft', 'open', 'in_progress', 'closed', 'rejected'])
 
 export const users = pgTable('users', {
   id: id(),
@@ -109,7 +109,7 @@ export const requests = pgTable('requests', {
   organizationId: organizationId(),
   requesterId: uuid('requester_id').notNull(),
   departmentId: uuid('department_id').notNull(),
-  commodityGroupId: integer('commodity_group_id').notNull().references(() => commodityGroups.id),
+  commodityGroupId: integer('commodity_group_id').references(() => commodityGroups.id),
   title: varchar({ length: 100 }).notNull(),
   vendorName: text('vendor_name').notNull(),
   vendorVatId: text('vendor_vat_id').notNull(),
@@ -119,9 +119,11 @@ export const requests = pgTable('requests', {
   taxRate: numeric('tax_rate', { precision: 5, scale: 2 }).notNull(),
   pricesIncludeTax: boolean('prices_include_tax').notNull().default(false),
   quotedTotal: numeric('quoted_total', { precision: 15, scale: 2 }),
-  totalCost: numeric('total_cost', { precision: 15, scale: 2 }).notNull(),
+  totalCost: numeric('total_cost', { precision: 15, scale: 2 }),
   notes: text(),
-  status: requestStatus().notNull().default('open'),
+  status: requestStatus().notNull().default('draft'),
+  draftData: jsonb('draft_data').$type<import('../draft').Draft>(),
+  revision: integer().notNull().default(0),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [
@@ -135,8 +137,8 @@ export const requests = pgTable('requests', {
     columns: [t.organizationId, t.departmentId],
     foreignColumns: [departments.organizationId, departments.id],
   }),
-  check('request_fields', sql`btrim(${t.title}) <> '' and btrim(${t.vendorName}) <> '' and btrim(${t.vendorVatId}) <> ''`),
-  check('request_lines', sql`jsonb_typeof(${t.orderLines}) = 'array' and jsonb_array_length(${t.orderLines}) > 0`),
+  check('request_fields', sql`${t.status} = 'draft' or (${t.draftData} is null and ${t.commodityGroupId} is not null and ${t.totalCost} is not null and btrim(${t.title}) <> '' and btrim(${t.vendorName}) <> '' and btrim(${t.vendorVatId}) <> '')`),
+  check('request_lines', sql`jsonb_typeof(${t.orderLines}) = 'array' and (${t.status} = 'draft' or jsonb_array_length(${t.orderLines}) > 0)`),
   check('request_prices', sql`${t.taxRate} between 0 and 100 and ${t.totalCost} >= 0 and ${t.quotedTotal} >= 0`),
   index('request_queue').on(t.organizationId, t.status, t.updatedAt),
   index('request_owner').on(t.requesterId, t.createdAt),
@@ -152,4 +154,20 @@ export const requestHistory = pgTable('request_history', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
 }, t => [
   index('request_events').on(t.requestId, t.createdAt),
+])
+
+export const aiStatus = pgEnum('ai_request_status', ['queued', 'processing', 'ready', 'failed', 'unavailable'])
+export const aiRequests = pgTable('ai_requests', {
+  id: id(),
+  requestId: uuid('request_id').notNull().references(() => requests.id),
+  filename: text().notNull(),
+  status: aiStatus().notNull(),
+  maskedText: text('masked_text'),
+  result: jsonb().$type<import('./intake').Offer>(),
+  attempts: integer().notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, t => [
+  index('ai_request_parent').on(t.requestId, t.createdAt),
+  index('ai_request_queue').on(t.status, t.updatedAt),
 ])

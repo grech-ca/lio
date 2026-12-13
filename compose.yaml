@@ -9,6 +9,7 @@ services:
       BETTER_AUTH_URL: http://localhost:${LIO_PORT:-3001}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
       LIO_DEMO_PASSWORD: ${LIO_DEMO_PASSWORD:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports:
       - "127.0.0.1:${LIO_PORT:-3001}:3000"
     depends_on:
