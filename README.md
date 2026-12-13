@@ -76,3 +76,31 @@ See [DESIGN.md](DESIGN.md) and [AGENTS.md](AGENTS.md) for project instructions.
 
 The npm overrides select patched esbuild and glob versions for Drizzle Kit and Storybook tooling.
 Recheck them when updating those packages.
+
+## Procurement data
+
+Run `npm run db:migrate` followed by `npm run db:seed` on the host. The upgrade
+preserves any title-only rows in `legacy.requests` with their original IDs. They
+are excluded from the active queue because they have no owner or pricing.
+
+The seed inserts seven categories and 50 commodity groups. For local demo data,
+set `LIO_DEMO_PASSWORD` in the ignored .env file before seeding. This creates
+employee1, employee2, manager1 and manager2 with separate salted scrypt hashes
+of that password. Rerunning the seed preserves existing credentials.
+
+Server code calls `submitRequest` with an authenticated membership ID and form
+data. Prices use decimal arithmetic. Apply line discounts once per line, round
+each line half up to cents, sum, apply the order discount and round again.
+Extract included tax or add exclusive tax, rounding tax half up to cents.
+The quoted amount is for comparison only. The model assumes a single tax
+rate and two decimal places for totals.
+
+PostgreSQL creates the initial Open event. Call `reviewRequest` to append an
+event with the expected previous status. The trigger updates the request
+atomically and enforces manager, organization and self-review checks.
+Open and In Progress can alternate. Both allow rejection with a reason.
+Only In Progress can close. Closed and Rejected are terminal.
+
+Run `npm test` for pricing and validation. On a disposable database migrated
+and seeded with demo accounts, run `LIO_TEST_DB=1 npm run test:db`. This test
+inserts permanent example requests and history.
