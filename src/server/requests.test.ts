@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { eq } from 'drizzle-orm'
+import { appRouter, createContext } from './trpc'
 import { db } from './db'
 import { reviewRequest, submitRequest } from './requests'
 import { commodityCategories, commodityGroups, memberships, requestHistory, requests, users } from './schema'
@@ -13,7 +14,7 @@ test('seeded PostgreSQL submission and review lifecycle', async t => {
   const members = await db.select({ id: memberships.id, username: users.username })
     .from(memberships).innerJoin(users, eq(users.id, memberships.userId))
   assert.equal(members.length, 4)
-  const { employee1, manager1, manager2 } = Object.fromEntries(members.map(m => [m.username, m.id]))
+  const { employee1, employee2, manager1, manager2 } = Object.fromEntries(members.map(m => [m.username, m.id]))
   const form = {
     title: 'Licenses', vendorName: 'Demo', vendorVatId: 'DE123456789', commodityGroupId: 31,
     orderLines: [
@@ -22,6 +23,10 @@ test('seeded PostgreSQL submission and review lifecycle', async t => {
     ],
     discount: { type: 'fixed', value: 100 }, taxRate: 19,
   }
+  const initialCount = await db.$count(requests)
+  const ownCount = (id: string) => db.$count(requests, eq(requests.requesterId, id))
+  const firstCount = await ownCount(employee1)
+  const secondCount = await ownCount(employee2)
   const request = await submitRequest(manager1, form)
   assert.equal(request.totalCost, '2380.00')
   assert.deepEqual(request.orderLines, form.orderLines)
@@ -47,4 +52,32 @@ test('seeded PostgreSQL submission and review lifecycle', async t => {
   await reviewRequest(manager1, { ...reject, comment: 'Over budget' })
   await assert.rejects(reviewRequest(manager2, { requestId: other.id, previousStatus: 'rejected', newStatus: 'open' }))
   assert.equal((await db.select().from(requests).where(eq(requests.id, other.id)))[0].status, 'rejected')
+
+  await t.test('session cookies scope counts and cannot be reused after sign-out', async () => {
+    const password = process.env.LIO_DEMO_PASSWORD
+    assert.ok(password)
+    const caller = async (cookie = '', resHeaders = new Headers()) => {
+      const req = new Request('http://localhost:3000/api/trpc', { headers: { cookie } })
+      return appRouter.createCaller(await createContext({ req, resHeaders }))
+    }
+    const guest = await caller()
+    await assert.rejects(guest.requestCount(), { code: 'UNAUTHORIZED' })
+    await assert.rejects(guest.signIn({ username: 'employee1', password: 'wrong-' + password }), { code: 'UNAUTHORIZED' })
+    for (const [username, role, count] of [
+      ['employee1', 'employee', firstCount + 1],
+      ['employee2', 'employee', secondCount],
+      ['manager2', 'procurement_manager', initialCount + 2],
+    ] as const) {
+      const headers = new Headers()
+      await (await caller('', headers)).signIn({ username, password })
+      const token = headers.getSetCookie().find(value => value.includes('session_token='))
+      assert.ok(token && /HttpOnly/i.test(token))
+      const cookie = token.split(';')[0]
+      const signedIn = await caller(cookie)
+      assert.equal((await signedIn.session())?.role, role)
+      assert.equal(await signedIn.requestCount(), count)
+      await signedIn.signOut()
+      assert.equal(await (await caller(cookie)).session(), null)
+    }
+  })
 })

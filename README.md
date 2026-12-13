@@ -1,6 +1,11 @@
 # Lio
 
-**Check requests** calls the read-only `requestCount` tRPC procedure.
+Sign in with a provisioned username and password. **Check requests** counts
+your own requests as an employee and your organization's requests as a
+procurement manager. Access requires exactly one organization membership.
+Better Auth manages HTTP-only session cookies through tRPC. Public sign-up
+is disabled. Existing usernames and scrypt passwords survive the migration.
+The internal `@lio.invalid` addresses are placeholders for username-only users.
 Drizzle connects to PostgreSQL on the server. The first migration enables
 pgvector and creates the requests table. No embedding service is required.
 
@@ -9,12 +14,16 @@ pgvector and creates the requests table. No embedding service is required.
 With Docker Desktop or Docker Engine and Compose installed, run
 
 ```sh
+export LIO_DEMO_PASSWORD="$(openssl rand -hex 16)"
 docker compose up --build -d --wait
 ```
 
 Open [Lio](http://localhost:3001). The app waits for PostgreSQL, applies
 pending migrations and starts the Vite development server. Compose checks
-the request count query before reporting the app as healthy.
+the session endpoint before reporting the app as healthy. On first startup
+use `employee1` or `manager1` and the generated `LIO_DEMO_PASSWORD`. Save
+the password for later runs. Seeding never resets an existing password.
+Set `BETTER_AUTH_SECRET` to keep sessions across container restarts.
 
 Only the app port is published, on loopback. Set `LIO_PORT` to change it.
 No host Node.js installation or .env file is required. Compose uses
@@ -37,8 +46,11 @@ Use Node.js 24 or later and start Docker with Compose. On a fresh checkout run
 ```sh
 npm ci
 cp -n .env.example .env
+# On first setup, fill the empty values in .env with separate random strings
+# for BETTER_AUTH_SECRET and LIO_DEMO_PASSWORD (openssl rand -hex 32).
 npm run db:up
 npm run db:migrate
+npm run db:seed
 npm run dev
 ```
 
@@ -52,6 +64,11 @@ If Docker Desktop on macOS cannot find docker-credential-desktop, run
 before starting the database.
 
 ## Production
+
+Set `BETTER_AUTH_URL` to the public HTTPS origin and supply a stable, private
+`BETTER_AUTH_SECRET` generated with `openssl rand -hex 32`. Leave
+`LIO_DEMO_PASSWORD` unset. Apply rate limits to sign-in at the reverse proxy
+because tRPC calls Better Auth server methods directly.
 
 Provision PostgreSQL with pgvector available and configure backups and recovery.
 Set `DATABASE_URL` in the server environment with a restricted application role

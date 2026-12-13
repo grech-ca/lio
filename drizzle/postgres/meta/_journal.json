@@ -15,6 +15,13 @@
       "when": 1797167754183,
       "tag": "0001_procurement",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797170197662,
+      "tag": "0002_better_auth",
+      "breakpoints": true
     }
   ]
 }

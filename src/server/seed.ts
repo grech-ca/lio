@@ -1,6 +1,6 @@
-import { randomBytes, scryptSync } from 'node:crypto'
+import { hashPassword } from './password'
 import { db } from './db'
-import { commodityCategories, commodityGroups, departments, memberships, organizations, users } from './schema'
+import { accounts, commodityCategories, commodityGroups, departments, memberships, organizations, users } from './schema'
 import { categories, groups } from './taxonomy'
 
 const organizationId = '93cb3cec-8419-454c-bb05-77f7b04d3300'
@@ -9,18 +9,12 @@ const departmentIds = {
   Engineering: '93cb3cec-8419-454c-bb05-77f7b04d3321',
   Procurement: '93cb3cec-8419-454c-bb05-77f7b04d3322',
 }
-const accounts = [
+const demoUsers = [
   ['employee1', 'Alex Weber', 'Marketing', 'employee'],
   ['employee2', 'Kim Bauer', 'Engineering', 'employee'],
   ['manager1', 'Sam Wolf', 'Procurement', 'procurement_manager'],
   ['manager2', 'Robin Klein', 'Procurement', 'procurement_manager'],
 ] as const
-
-function passwordHash(password: string) {
-  const salt = randomBytes(16).toString('hex')
-  const hash = scryptSync(password, salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 ** 2 })
-  return `scrypt$131072$8$1$${salt}$${hash.toString('hex')}`
-}
 
 try {
   const password = process.env.LIO_DEMO_PASSWORD
@@ -33,12 +27,15 @@ try {
     await tx.insert(departments).values(
       Object.entries(departmentIds).map(([name, id]) => ({ id, organizationId, name })),
     ).onConflictDoNothing()
-    for (const [i, [username, fullName, name, role]] of accounts.entries()) {
+    for (const [i, [username, fullName, name, role]] of demoUsers.entries()) {
       const userId = `93cb3cec-8419-454c-bb05-77f7b04d331${i}`
       const departmentId = departmentIds[name]
       await tx.insert(users).values({
-        id: userId, username, fullName, passwordHash: passwordHash(password),
+        id: userId, username, fullName, displayUsername: username, email: `${userId}@lio.invalid`,
       }).onConflictDoNothing({ target: users.id })
+      await tx.insert(accounts).values({
+        userId, accountId: userId, providerId: 'credential', password: await hashPassword(password),
+      }).onConflictDoNothing()
       await tx.insert(memberships).values({ userId, organizationId, departmentId, role }).onConflictDoNothing()
     }
   })

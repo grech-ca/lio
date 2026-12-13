@@ -7,6 +7,7 @@ import type { Discount, OrderLine } from '../pricing'
 
 const id = () => uuid('id').primaryKey().defaultRandom()
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date())
 const organizationId = () => uuid('organization_id').notNull().references(() => organizations.id)
 
 export const membershipRole = pgEnum('membership_role', ['employee', 'procurement_manager'])
@@ -16,17 +17,49 @@ export const users = pgTable('users', {
   id: id(),
   fullName: text('full_name').notNull(),
   username: text('username').notNull().unique(),
-  passwordHash: text('password_hash').notNull(),
+  displayUsername: text('display_username'),
+  email: text().notNull().unique(),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  image: text(),
+  updatedAt: updatedAt(),
   createdAt: createdAt(),
 })
 
 export const sessions = pgTable('sessions', {
   id: id(),
   userId: uuid('user_id').notNull().references(() => users.id),
-  tokenHash: text('token_hash').notNull().unique(),
+  token: text().notNull().unique(),
+  ipAddress: text('ip_address'),
+  userAgent: text('user_agent'),
+  updatedAt: updatedAt(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   createdAt: createdAt(),
 })
+
+export const accounts = pgTable('accounts', {
+  id: id(),
+  accountId: text('account_id').notNull(),
+  providerId: text('provider_id').notNull(),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  password: text(),
+  accessToken: text('access_token'),
+  refreshToken: text('refresh_token'),
+  idToken: text('id_token'),
+  accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
+  refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true }),
+  scope: text(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, t => [unique().on(t.providerId, t.accountId), index().on(t.userId)])
+
+export const verifications = pgTable('verifications', {
+  id: id(),
+  identifier: text().notNull(),
+  value: text().notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, t => [index().on(t.identifier)])
 
 export const organizations = pgTable('organizations', {
   id: id(),
