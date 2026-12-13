@@ -38,6 +38,11 @@ function lineAmount(line: OrderLine): Decimal {
   return discounted(new Amount(line.unitPrice).times(line.quantity), line.discount)
 }
 
+export function previewLineTotal(line: OrderLine) {
+  const result = orderLineSchema.safeParse(line)
+  return result.success ? lineAmount(result.data).toFixed(2) : undefined
+}
+
 const currencies = new Set(Intl.supportedValuesOf('currency'))
 const pricingFields = z.strictObject({
   orderLines: z.array(orderLineSchema).min(1),

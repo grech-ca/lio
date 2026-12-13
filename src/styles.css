@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 @theme {
+  --animate-dropdown: request-fade 250ms ease-out;
+  --ease-request: cubic-bezier(0.23, 1, 0.32, 1);
+  --request-duration: 600ms;
+  --request-delay: 50ms;
+  --request-follow: calc(var(--request-duration) - var(--request-delay));
+  --spacing-page: 1.5rem;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --color-ink: #141414;
   --color-muted: #595959;
@@ -9,6 +15,152 @@
 }
 
 @layer base {
+  @media (width >= theme(--breakpoint-sm)) {
+    :root { --spacing-page: 3rem; }
+  }
+
   body { @apply bg-white text-ink antialiased; }
+  label { @apply select-none; }
+  input, textarea { @apply select-text; }
   ::selection { @apply bg-ink text-white; }
+}
+
+@layer components {
+  .request-grid {
+    grid-template-columns:
+      minmax(9.5rem, 11%) minmax(18rem, 28%) repeat(2, minmax(9.5rem, 11%))
+      minmax(14.5rem, 15%) minmax(12rem, 14%) minmax(9rem, 10%);
+
+    & :is(thead, tbody, tr) {
+      @apply col-span-full grid grid-cols-subgrid;
+    }
+
+    & tr {
+      @apply items-center;
+    }
+  }
+}
+
+@keyframes request-enter {
+  from { opacity: 0; transform: translateY(var(--enter-offset, 8px)); }
+}
+
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+
+@keyframes modal-exit {
+  to { opacity: 0; transform: translateY(12px); }
+}
+
+@keyframes form-enter {
+  from { opacity: 0; transform: translateX(16px); }
+}
+
+@keyframes request-fade {
+  from { opacity: 0; }
+}
+
+@layer components {
+  .button-label {
+    @apply col-start-1 row-start-1 inline-flex items-center gap-2;
+    transition: opacity 140ms ease-out, visibility 140ms;
+
+    &[aria-hidden="true"] { @apply invisible opacity-0; }
+  }
+
+  dialog[open] {
+    --enter-offset: 16px;
+    animation: request-enter 300ms var(--ease-request) backwards;
+
+    &::backdrop {
+      animation: request-fade 220ms ease-out backwards;
+    }
+  }
+
+  dialog[open][data-closing] {
+    animation: modal-exit 180ms ease-in forwards;
+
+    &::backdrop { animation: fade-out 180ms ease-in forwards; }
+  }
+
+  .request-enter {
+    --enter-offset: 8px;
+    animation: request-enter 220ms var(--ease-request) backwards;
+
+    &.request-frame {
+      --enter-offset: 16px;
+      animation-duration: var(--request-duration);
+    }
+  }
+
+  .form-enter {
+    animation: form-enter var(--request-duration) var(--ease-request) backwards;
+  }
+
+  .request-follow, .form-enter:not(h1) {
+    animation-duration: var(--request-follow);
+    animation-delay: var(--request-delay);
+  }
+
+  .request-back {
+    &::before {
+      @apply absolute inset-0 bg-linear-to-r from-ink/10 to-transparent opacity-0;
+      content: '';
+      transition: opacity var(--request-duration) var(--ease-request);
+    }
+
+    & svg {
+      transition: transform var(--request-follow) var(--ease-request);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover::before { opacity: 1; }
+
+      @media (prefers-reduced-motion: no-preference) {
+        &:hover svg {
+          transform: translateX(-6px);
+          transition-delay: var(--request-delay);
+        }
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    dialog[open][data-closing] { animation: fade-out 180ms ease-in forwards; }
+    dialog[open], .request-enter, .form-enter { animation-name: request-fade; }
+  }
+}
+
+@layer components {
+  .floating-field {
+    @apply relative isolate block min-w-0;
+
+    &:has([aria-expanded="true"]) { @apply z-20; }
+
+    & > :is(span, label) {
+      @apply pointer-events-none absolute top-0 left-2 z-10 origin-left bg-white px-1 text-muted;
+      transform: translateY(-50%) scale(0.875);
+    }
+
+    &:not(:focus-within):has(> :placeholder-shown, .group-placeholder) > :is(span, label) {
+      transform: translateY(1rem);
+    }
+
+    &:not(:focus-within) {
+      & > input::placeholder { color: transparent; }
+      & .group-placeholder { visibility: hidden; }
+    }
+
+    &:focus-within > :is(span, label) { @apply text-ink; }
+
+    &:has(:user-invalid, [aria-invalid="true"]) {
+      & > :is(span, label) { @apply text-red-700; }
+      & > input, & .select-control { @apply border-red-700! ring-red-700!; }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      & > :is(span, label) { transition: transform 160ms var(--ease-request); }
+    }
+  }
 }

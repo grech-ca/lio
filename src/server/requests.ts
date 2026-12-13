@@ -23,13 +23,11 @@ export async function submitRequest(memberId: string, input: unknown) {
 }
 
 const status = z.enum(requestStatus.enumValues)
-const eventSchema = z.strictObject({
+export const eventSchema = z.strictObject({
   requestId: z.uuid(),
   previousStatus: status,
   newStatus: status,
   comment: z.string().trim().optional(),
-}).refine(event => event.newStatus !== 'rejected' || !!event.comment, {
-  path: ['comment'], message: 'Explain why the request was rejected',
 })
 
 // The history trigger checks the reviewer and previous state and updates the request atomically.

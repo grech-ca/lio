@@ -1,0 +1,1 @@
+ALTER TABLE "request_history" DROP CONSTRAINT "rejection_reason";
