@@ -1,0 +1,31 @@
+name: Lint
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Lint changed files
+        run: |
+          # Compare the PR merge commit with its base parent.
+          if ! git diff --quiet HEAD^1 HEAD -- .oxlintrc.json; then
+            npm run lint
+          else
+            git diff --name-only -z --diff-filter=ACMR HEAD^1 HEAD -- \
+              '*.js' '*.jsx' '*.mjs' '*.cjs' '*.ts' '*.tsx' '*.mts' '*.cts' |
+              xargs -0 -r npm run lint -- --no-error-on-unmatched-pattern --
+          fi
+        shell: bash
