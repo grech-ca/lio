@@ -1,0 +1,6 @@
+# Keep the original database volume for developers running Node on the host.
+name: lio
+services:
+  db:
+    ports:
+      - "127.0.0.1:5433:5432"

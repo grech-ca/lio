@@ -1,0 +1,36 @@
+name: lio-stack
+
+services:
+  app:
+    build: .
+    init: true
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lio_local}
+    ports:
+      - "127.0.0.1:${LIO_PORT:-3001}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/trpc/requestCount').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 2s
+
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: lio
+      POSTGRES_DB: lio
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lio_local}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "lio", "-d", "lio"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres-data:

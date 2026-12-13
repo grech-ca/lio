@@ -1,0 +1,7 @@
+[mcp_servers.storybook]
+url = "http://127.0.0.1:6006/mcp"
+
+[mcp_servers.postgres]
+command = "/opt/homebrew/bin/uv"
+args = ["run", "--no-project", "--env-file", "/Users/grech_ca/.codex/lio-postgres.env", "/Users/grech_ca/.local/bin/postgres-mcp", "--access-mode=restricted"]
+startup_timeout_sec = 30
