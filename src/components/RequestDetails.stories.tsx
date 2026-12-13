@@ -33,6 +33,7 @@ type Story = StoryObj<typeof meta>
 export const Manager: Story = {
   args: { onChangeStatus: fn(async () => {}) },
   play: async ({ canvas, userEvent, args }) => {
+    await expect(canvas.getByText('Updated at').nextElementSibling).toHaveTextContent('4 Mar 2026, 12:00')
     await expect(canvas.getByText('Category').nextElementSibling).toHaveTextContent('Information Technology')
     await expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent(/^Design software licenses$/)
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Copy request number #ADE742AB' })).toBeVisible())

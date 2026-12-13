@@ -1,6 +1,7 @@
 import { Tooltip } from 'radix-ui'
 import { useHydrated } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
+import { exactRequestDate, requestDate } from '../requestDates'
 import { StatusChip } from './StatusChip'
 import type { trpc } from '../trpc'
 import { Avatar } from './Avatar'
@@ -13,12 +14,6 @@ function requestUrl(request: Requests[number]) {
   return request.status === 'draft' ? '/requests/new?draft=' + request.id : '/orders/' + request.id
 }
 
-// The server and initial browser render must agree before using the browser's locale and time zone.
-const initialDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
-const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
-
-const exactDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeStyle: 'long' })
-
 type Column = { header: string; Cell: ComponentType<{ request: Requests[number] }> }
 
 function dateColumn(header: string, key: 'createdAt' | 'updatedAt'): Column {
@@ -26,19 +21,19 @@ function dateColumn(header: string, key: 'createdAt' | 'updatedAt'): Column {
     header,
     Cell: function DateCell({ request }) {
       const date = new Date(request[key])
-      const hydrated = useHydrated()
+      const exact = exactRequestDate.format(date)
       return (
         <Tooltip.Root>
           <Tooltip.Trigger asChild>
-            <a href={requestUrl(request)} aria-label={hydrated ? `${header}: ${exactDate.format(date)}` : header}
+            <a href={requestUrl(request)} aria-label={`${header}: ${exact}`}
               className="relative inline-flex min-h-11 items-center rounded focus-visible:outline-2 focus-visible:outline-offset-2">
-              <time dateTime={request[key]}>{(hydrated ? localDate : initialDate).format(date)}</time>
+              <time dateTime={request[key]}>{requestDate.format(date)}</time>
             </a>
           </Tooltip.Trigger>
           <Tooltip.Portal>
             <Tooltip.Content sideOffset={4} collisionPadding={12}
               className="z-30 max-w-[calc(100vw-1.5rem)] animate-dropdown data-[state=closed]:animate-none rounded-lg bg-ink px-3 py-2 text-base text-white tabular-nums">
-              {exactDate.format(date)}
+              {exact}
             </Tooltip.Content>
           </Tooltip.Portal>
         </Tooltip.Root>

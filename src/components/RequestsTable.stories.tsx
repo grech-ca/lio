@@ -55,12 +55,13 @@ export const Paginated: Story = {
 }
 
 export const ExactDates: Story = {
-  args: { requests: requests.slice(0, 1) },
+  args: { requests: [{ ...requests[0], createdAt: '2026-03-02T23:30:00Z' }] },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const page = within(canvasElement.ownerDocument.body)
-    const formatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeStyle: 'long' })
-    for (const [label, value] of [['Date added', requests[0].createdAt], ['Date updated', requests[0].updatedAt]]) {
+    const formatter = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'long', timeZone: 'Europe/Berlin' })
+    for (const [label, value, date] of [['Date added', '2026-03-02T23:30:00Z', '3 Mar 2026'], ['Date updated', requests[0].updatedAt, '4 Mar 2026']]) {
       const link = canvas.getByRole('link', { name: new RegExp(label) })
+      await expect(link).toHaveTextContent(date)
       await userEvent.hover(link)
       await expect(await page.findByRole('tooltip')).toHaveTextContent(formatter.format(new Date(value)))
       await userEvent.keyboard('{Escape}')

@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { ExpandingRow } from './ExpandingRow'
 import { useExpansion } from './useExpansion'
 import { StatusChip } from './StatusChip'
+import { requestDateTime } from '../requestDates'
 import type { Discount } from '../pricing'
 import type { Status } from '../requestStatus'
 import type { trpc } from '../trpc'
@@ -67,9 +68,6 @@ export function RequestDetails({ request, onChangeStatus }: Props) {
   const money = new Intl.NumberFormat(locale, { style: 'currency', currency: request.currency })
   const unitPrice = new Intl.NumberFormat(locale, { style: 'currency', currency: request.currency, maximumFractionDigits: 4 })
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 })
-  const updated = new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: hydrated ? undefined : 'UTC',
-  })
   const { status } = request
 
   function formatDiscount(discount: Discount) {
@@ -118,7 +116,7 @@ export function RequestDetails({ request, onChangeStatus }: Props) {
             <dt>Status</dt>
             <dd><StatusChip status={status} /></dd>
           </div>
-          <div className="pt-6"><dt>Updated at</dt><dd><time dateTime={request.updatedAt}>{updated.format(new Date(request.updatedAt))}</time></dd></div>
+          <div className="pt-6"><dt>Updated at</dt><dd><time dateTime={request.updatedAt}>{requestDateTime.format(new Date(request.updatedAt))}</time></dd></div>
           <AnimatePresence initial={false}>
             {request.reviewer && (
               <motion.div key={request.reviewer} {...expansion} className="overflow-clip">
