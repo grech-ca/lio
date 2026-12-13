@@ -70,6 +70,7 @@ Run `npm run storybook` separately to [review the button](http://localhost:6006/
 Storybook uses the same CSS as the app and runs independently of the database.
 
 Keep the generated route tree in version control. Start regenerates it during development and builds.
+Run `npm run lint` to check the project with Oxlint. Pull requests check changed JavaScript and TypeScript files, or the whole project when `.oxlintrc.json` changes.
 Run `npm run typecheck`, `npm run build`, and `npm run build-storybook` before handoff.
 See [DESIGN.md](DESIGN.md) and [AGENTS.md](AGENTS.md) for project instructions.
 
