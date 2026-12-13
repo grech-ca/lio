@@ -16,7 +16,7 @@ Build Challenge 1 in checklist order. The first demo is a manual request moving 
 ### 1.2 Authenticate and authorize
 
 - [x] Seed local accounts for two employees and two procurement managers.
-- [ ] Implement sign-in, session lookup and sign-out. Use hashed passwords and HTTP-only session cookies.
+- [x] Implement sign-in, session lookup and sign-out. Use hashed passwords and HTTP-only session cookies.
 - [ ] Resolve identity and role in tRPC context. Employees submit and read their own requests. Managers submit requests and review other members’ requests in their organization. Enforce these rules on every relevant procedure.
 - [ ] Test unauthenticated access, another employee’s request ID, a forged requester ID and an employee attempting a status change.
 
