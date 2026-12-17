@@ -141,9 +141,18 @@ export const appRouter = t.router({
     return { id }
   }),
   suggestGroup: memberProcedure.input(reviewedText).mutation(({ input }) => suggestGroup(input)),
-  requestStatuses: memberProcedure.input(z.array(z.uuid()).min(1).max(20)).query(({ ctx, input }) =>
-    db.select({ id: requests.id, status: requests.status, updatedAt: requests.updatedAt }).from(requests)
-      .where(and(visibleRequests(ctx.member), inArray(requests.id, input)))),
+  requestStatuses: memberProcedure.input(z.object({
+    ids: z.array(z.uuid()).max(20),
+    includeTotal: z.boolean().optional(),
+  })).query(async ({ ctx, input }) => {
+    const visible = visibleRequests(ctx.member)
+    const [statuses, total] = await Promise.all([
+      input.ids.length ? db.select({ id: requests.id, status: requests.status, updatedAt: requests.updatedAt })
+        .from(requests).where(and(visible, inArray(requests.id, input.ids))) : [],
+      input.includeTotal ? db.$count(requests, visible) : null,
+    ])
+    return { statuses, total }
+  }),
   requestDetails: memberProcedure.input(z.uuid()).query(({ ctx, input }) => requestDetails(ctx.member, input)),
   changeStatus: memberProcedure.input(eventSchema).mutation(async ({ ctx: { member }, input }) => {
     if (member.role !== 'procurement_manager') throw new TRPCError({ code: 'FORBIDDEN' })

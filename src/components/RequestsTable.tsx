@@ -2,6 +2,7 @@ import { Tooltip } from 'radix-ui'
 import { useHydrated } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
 import { exactRequestDate, requestDate } from '../requestDates'
+import { statusGroup } from '../requestStatus'
 import { StatusChip } from './StatusChip'
 import type { trpc } from '../trpc'
 import { Avatar } from './Avatar'
@@ -141,7 +142,7 @@ export function RequestsTable({ requests, onVisible }: { requests: Requests; onV
             <Tooltip.Provider delayDuration={300}>
               <tbody className="request-enter [animation-delay:70ms]">
                 {rows.map(request => (
-                  <tr key={request.id} data-poll-id={request.status === 'in_progress' ? request.id : undefined} className="relative border-b border-line hover:bg-surface focus-within:bg-surface">
+                  <tr key={request.id} data-poll-id={statusGroup[request.status] === 'pending' ? request.id : undefined} className="relative border-b border-line hover:bg-surface focus-within:bg-surface">
                     {columns.map(({ header, Cell }) => (
                       <td key={header} className="px-4 tabular-nums">
                         <Cell request={request} />

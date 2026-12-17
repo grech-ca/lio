@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { browserQueries, detailQuery, useStatusPoll } from '../requestQueries'
-import type { Status } from '../requestStatus'
+import { statusGroup, type Status } from '../requestStatus'
 import { createFileRoute } from '@tanstack/react-router'
 import { createIsomorphicFn } from '@tanstack/react-start'
 import { RequestDetails } from '../components/RequestDetails'
@@ -35,7 +35,8 @@ function Order() {
     }),
     onSettled: () => client.invalidateQueries({ queryKey: detailQuery(orderId).queryKey }),
   })
-  const [update] = useStatusPoll(request?.status === 'in_progress' && !change.isPending ? [orderId] : [])
+  const pending = request && statusGroup[request.status] === 'pending'
+  const [update] = useStatusPoll(pending && !change.isPending ? [orderId] : []).statuses
   useEffect(() => {
     if (update && request && (update.updatedAt > request.updatedAt || update.status !== request.status)) {
       void client.invalidateQueries({ queryKey: detailQuery(orderId).queryKey })

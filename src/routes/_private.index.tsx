@@ -33,15 +33,18 @@ function Home() {
     onSuccess: ({ id }) => window.location.assign('/requests/new?draft=' + id),
   })
   const [visible, setVisible] = useState<string[]>([])
-  const updates = useStatusPoll(visible)
+  const poll = useStatusPoll(visible, !!initial)
   useEffect(() => {
-    if (!updates.length) return
+    if (poll.total !== null && poll.total !== requests?.length) {
+      void client.invalidateQueries({ queryKey: listQuery.queryKey })
+    }
+    if (!poll.statuses.length) return
     // Status and updatedAt are the only mutable fields of a submitted row.
     client.setQueryData<typeof requests>(listQuery.queryKey, rows => rows?.map(row => {
-      const update = updates.find(item => item.id === row.id)
+      const update = poll.statuses.find(item => item.id === row.id)
       return update && update.updatedAt >= row.updatedAt ? { ...row, ...update } : row
     }))
-  }, [client, updates])
+  }, [client, poll, requests?.length])
 
   return (
     <main className="px-page py-12">

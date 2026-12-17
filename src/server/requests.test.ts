@@ -74,7 +74,7 @@ test('seeded PostgreSQL submission and review lifecycle', async t => {
     let privateDraft = ''
     await assert.rejects(guest.submitRequest({ id: requestId, revision: 0, request: form }), { code: 'UNAUTHORIZED' })
     await assert.rejects(guest.requestDetails(other.id), { code: 'UNAUTHORIZED' })
-    await assert.rejects(guest.requestStatuses([other.id]), { code: 'UNAUTHORIZED' })
+    await assert.rejects(guest.requestStatuses({ ids: [], includeTotal: true }), { code: 'UNAUTHORIZED' })
     await assert.rejects(guest.listRequests(), { code: 'UNAUTHORIZED' })
     await assert.rejects(guest.signIn({ username: 'employee1', password: 'wrong-' + password }), { code: 'UNAUTHORIZED' })
     for (const [username, role, count] of [
@@ -93,7 +93,9 @@ test('seeded PostgreSQL submission and review lifecycle', async t => {
       assert.equal(rows.length, count)
       assert.equal(rows.some(row => row.id === requestId), role === 'procurement_manager')
       assert.equal(rows.find(row => row.id === other.id)?.status, username === 'employee2' ? undefined : 'rejected')
-      const statuses = await signedIn.requestStatuses([other.id, requestId])
+      const { statuses, total } = await signedIn.requestStatuses({ ids: [other.id, requestId], includeTotal: true })
+      assert.equal(total, rows.length)
+      assert.deepEqual(await signedIn.requestStatuses({ ids: [], includeTotal: true }), { statuses: [], total })
       assert.equal(statuses.length, username === 'employee2' ? 0 : username === 'employee1' ? 1 : 2)
       if (username === 'employee2') {
         await assert.rejects(signedIn.requestDetails(other.id), { code: 'NOT_FOUND' })
@@ -112,6 +114,7 @@ test('seeded PostgreSQL submission and review lifecycle', async t => {
         assert.equal(groups.length, 50)
         assert.equal(groups.find(group => group.id === 31)?.category, 'Information Technology')
         const draft = { ...await signedIn.createDraft(), revision: 0 }
+        assert.equal((await signedIn.requestStatuses({ ids: [], includeTotal: true })).total, count + 1)
         const forged = { ...form, requesterId: employee1 }
         await assert.rejects(signedIn.submitRequest({ ...draft, request: forged }), { code: 'BAD_REQUEST' })
         await assert.rejects(signedIn.submitRequest({ ...draft, request: { ...form, commodityGroupId: 9999 } }), { code: 'BAD_REQUEST' })

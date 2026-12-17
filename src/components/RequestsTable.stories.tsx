@@ -25,9 +25,11 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   args: { requests: requests.slice(0, 4) },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(canvas.queryByRole('navigation')).not.toBeInTheDocument()
     await waitFor(() => expect(canvas.getByText('Completed')).toBeVisible())
+    const polled = Array.from(canvasElement.querySelectorAll('[data-poll-id]'), row => row.getAttribute('data-poll-id'))
+    await expect(polled).toEqual([requests[0].id, requests[1].id])
   },
 }
 
@@ -75,6 +77,7 @@ export const Draft: Story = {
   args: { requests: [{ ...requests[0], status: 'draft', title: '', totalCost: null }, requests[1]] },
   play: async ({ canvas }) => {
     await expect(canvas.getByText('Untitled request')).toBeInTheDocument()
+    await expect(canvas.getByText('Untitled request').closest('tr')).not.toHaveAttribute('data-poll-id')
     await expect(canvas.getByRole('link', { name: /Edit draft/ })).toHaveAttribute('href', '/requests/new?draft=' + requests[0].id)
   },
 }

@@ -14,12 +14,15 @@ export const detailQuery = (id: string) => ({
   staleTime: Infinity,
 })
 
-export function useStatusPoll(ids: string[]) {
+export function useStatusPoll(ids: string[], includeTotal = false) {
   const { data } = useQuery({
-    queryKey: ['requestStatuses', ids],
-    queryFn: ({ signal }) => trpc.requestStatuses.query(ids, { signal }),
-    enabled: ids.length > 0,
-    initialData: [],
+    // Scrolling changes the visible IDs without restarting the table's timer.
+    queryKey: ['requestStatuses', includeTotal ? 'list' : ids],
+    queryFn: ({ signal }) => trpc.requestStatuses.query({ ids, includeTotal }, { signal }),
+    enabled: includeTotal || ids.length > 0,
+    initialData: { statuses: [], total: null },
+    // An identical poll must retry a failed list or detail refresh.
+    structuralSharing: false,
     staleTime: 30_000,
     gcTime: 0,
     refetchInterval: 30_000,
